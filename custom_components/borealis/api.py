@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import aiohttp
 
 from .const import DEFAULT_PORT
@@ -18,6 +17,8 @@ class BorealisApiError(Exception):
 
 class BorealisApiClient:
     def __init__(self, host: str, session: aiohttp.ClientSession, port: int = DEFAULT_PORT) -> None:
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"  # an IPv6 address
         self._base = f"http://{host}:{port}/api/v1"
         self._session = session
 
@@ -40,7 +41,7 @@ class BorealisApiClient:
                 return await resp.json()
         except aiohttp.ClientError as exc:
             raise BorealisCannotConnectError(str(exc)) from exc
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             raise BorealisCannotConnectError("Timeout") from exc
 
     async def _get(self, path: str) -> dict:

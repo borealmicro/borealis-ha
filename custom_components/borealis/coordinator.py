@@ -3,13 +3,18 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
-from homeassistant.core import HomeAssistant
+from homeassistant.components.light import EFFECT_OFF
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import BorealisApiClient, BorealisCannotConnectError, BorealisApiError
-from .const import DOMAIN, EFFECT_NONE, POLL_INTERVAL
+from .const import DOMAIN, POLL_INTERVAL
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,11 +29,14 @@ def hex_to_rgb(value: str | None) -> tuple[int, int, int] | None:
         return None
 
 
-class BorealisCoordinator(DataUpdateCoordinator):
-    def __init__(self, hass: HomeAssistant, api: BorealisApiClient, device_info: dict) -> None:
+class BorealisCoordinator(DataUpdateCoordinator[dict]):
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, api: BorealisApiClient, device_info: dict
+    ) -> None:
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=DOMAIN,
             update_interval=timedelta(seconds=POLL_INTERVAL),
         )
@@ -48,7 +56,7 @@ class BorealisCoordinator(DataUpdateCoordinator):
         scenes = scenes_data["scenes"]
 
         active_scene = next((s for s in scenes if s["scene_id"] == active_id), None)
-        effect = active_scene["name"] if active_scene else EFFECT_NONE
+        effect = active_scene["name"] if active_scene else EFFECT_OFF
 
         self._sync_device_name(lights.get("name"))
 
@@ -67,14 +75,28 @@ class BorealisCoordinator(DataUpdateCoordinator):
             "effect":          effect,
         }
 
+    @callback
+    def apply_name(self, name: str) -> None:
+        """Use the light's name for the device info, and for the config entry
+        unless the user gave the entry a title of their own."""
+        old_name = self.device_info.get("name")
+        self.device_info["name"] = name
+        entry = self.config_entry
+        if entry is not None and entry.title != name and (
+            entry.title == old_name or entry.title.startswith("Borealis (")
+        ):
+            self.hass.config_entries.async_update_entry(entry, title=name)
+
     def _sync_device_name(self, name: str | None) -> None:
         """Follow renames made on the light (from the app, or a Matter
         controller). A name the user set in Home Assistant still shows over
         it; see async_setup_entry for how those reach the light."""
         if not name or name == self.device_info.get("name"):
             return
-        self.device_info["name"] = name
+        self.apply_name(name)
+        if self.config_entry is None:
+            return
         registry = dr.async_get(self.hass)
-        device = registry.async_get_device(identifiers=self.device_info["identifiers"])
-        if device is not None:
-            registry.async_update_device(device.id, name=name)
+        for device in dr.async_entries_for_config_entry(registry, self.config_entry.entry_id):
+            if device.identifiers & self.device_info["identifiers"]:
+                registry.async_update_device(device.id, name=name)

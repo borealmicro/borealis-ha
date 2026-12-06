@@ -1,16 +1,14 @@
 {
   "domain": "borealis",
   "name": "Borealis",
-  "codeowners": [
-    "@dpeters1"
-  ],
+  "categories": ["lighting.led_strips_controllers"],
+  "codeowners": ["@dpeters1"],
   "config_flow": true,
+  "connectivity": ["network"],
   "documentation": "https://github.com/borealmicro/borealis-ha",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/borealmicro/borealis-ha/issues",
   "version": "1.0.0",
-  "zeroconf": [
-    "_borealis._tcp.local."
-  ]
+  "zeroconf": ["_borealis._tcp.local."]
 }

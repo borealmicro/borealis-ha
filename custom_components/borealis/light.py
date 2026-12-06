@@ -6,39 +6,42 @@ from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_EFFECT,
     ATTR_RGB_COLOR,
+    EFFECT_OFF,
     ColorMode,
     LightEntity,
     LightEntityFeature,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import BorealisApiError, BorealisCannotConnectError
-from .const import DOMAIN, EFFECT_NONE
+from . import BorealisConfigEntry
 from .coordinator import BorealisCoordinator, hex_to_rgb
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: BorealisConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    coordinator: BorealisCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
-    async_add_entities([BorealisLight(coordinator, entry.entry_id)])
+    async_add_entities([BorealisLight(entry.runtime_data)])
 
 
-class BorealisLight(CoordinatorEntity, LightEntity):
+class BorealisLight(CoordinatorEntity[BorealisCoordinator], LightEntity):
     _attr_supported_color_modes = {ColorMode.RGB}
     _attr_color_mode = ColorMode.RGB
     _attr_supported_features = LightEntityFeature.EFFECT
     _attr_has_entity_name = True
     _attr_name = None  # use device name as entity name
 
-    def __init__(self, coordinator: BorealisCoordinator, entry_id: str) -> None:
+    def __init__(self, coordinator: BorealisCoordinator) -> None:
         super().__init__(coordinator)
-        self._attr_unique_id = f"{entry_id}_light"
+        # One light per controller: the device's own key (the light's ID).
+        (_, key), = coordinator.device_info["identifiers"]
+        self._attr_unique_id = key
         self._attr_device_info = DeviceInfo(**coordinator.device_info)
 
     @property
@@ -56,7 +59,7 @@ class BorealisLight(CoordinatorEntity, LightEntity):
     @property
     def effect_list(self) -> list[str]:
         scenes = self.coordinator.data["scenes"]
-        return [EFFECT_NONE] + [s["name"] for s in scenes]
+        return [EFFECT_OFF] + [s["name"] for s in scenes]
 
     @property
     def effect(self) -> str:
@@ -88,17 +91,17 @@ class BorealisLight(CoordinatorEntity, LightEntity):
             new_data["b"] = b
             new_data["display_rgb"] = (r, g, b)
             new_data["active_scene_id"] = 0
-            new_data["effect"] = EFFECT_NONE
+            new_data["effect"] = EFFECT_OFF
         elif ATTR_EFFECT in kwargs:
             effect = kwargs[ATTR_EFFECT]
-            if effect == EFFECT_NONE:
+            if effect == EFFECT_OFF:
                 # Setting a colour stops the running scene; re-send the
                 # current direct colour to return to it.
                 d = self.coordinator.data
                 await self.coordinator.api.set_color(d["r"], d["g"], d["b"])
                 new_data["display_rgb"] = (d["r"], d["g"], d["b"])
                 new_data["active_scene_id"] = 0
-                new_data["effect"] = EFFECT_NONE
+                new_data["effect"] = EFFECT_OFF
             else:
                 scene = next(
                     (s for s in self.coordinator.data["scenes"] if s["name"] == effect), None

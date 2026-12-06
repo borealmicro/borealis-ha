@@ -1,0 +1,29 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Connect to Borealis",
+        "description": "Enter the IP address or hostname of your Borealis controller.",
+        "data": {
+          "host": "Host"
+        },
+        "data_description": {
+          "host": "Find it in the Borealis app, in the controller's settings, or in your router's list of connected devices."
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Borealis found",
+        "description": "Set up {name}?"
+      }
+    },
+    "error": {
+      "cannot_connect": "Couldn't connect. Check the address and that the controller is on the same network."
+    },
+    "abort": {
+      "already_configured": "This controller is already set up.",
+      "cannot_connect": "Couldn't connect to the controller.",
+      "not_ipv4_address": "Only IPv4 addresses are supported."
+    }
+  }
+}

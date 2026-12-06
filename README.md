@@ -10,7 +10,7 @@ Each controller becomes a light with:
 
 - on/off and brightness;
 - RGB colour, shown as the running scene's main colour while a scene plays;
-- the controller's scenes as effects (choose **None** to go back to the plain colour).
+- the controller's scenes as effects (choose **Off** to stop the scene and go back to the plain colour; the light stays on).
 
 Names stay in step: renaming the device in Home Assistant renames the controller (so the Borealis app and Matter controllers see the new name), and renames made elsewhere show up in Home Assistant.
 
@@ -18,14 +18,25 @@ The integration and Matter can run side by side. Use this one for scenes, which 
 
 ## Installation
 
-### HACS
+Requires Home Assistant 2025.3 or later.
+
+### Marketplace (Home Assistant 2026.11 and later)
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=borealmicro&repository=borealis-ha&category=integration)
+
+1. Select the button above, or go to **Settings → Marketplace**, select **Add from link** and enter `borealmicro/borealis-ha`.
+2. Open **Borealis** and select **Install**.
+
+Until Borealis is listed in the Marketplace catalog, adding it from a link needs a GitHub connection: the Marketplace asks you to connect GitHub the first time.
+
+### HACS (Home Assistant before 2026.11)
 
 1. In HACS, open the menu → **Custom repositories**, and add `https://github.com/borealmicro/borealis-ha` as an **Integration**.
 2. Install **Borealis**, then restart Home Assistant.
 
 ### Manually
 
-Copy `custom_components/borealis` into the `custom_components` folder of your Home Assistant configuration, then restart Home Assistant.
+Download the latest [release](https://github.com/borealmicro/borealis-ha/releases/latest), copy `custom_components/borealis` into the `custom_components` folder of your Home Assistant configuration, then restart Home Assistant.
 
 ## Setup
 
@@ -33,7 +44,7 @@ Controllers on the same network are discovered automatically (mDNS `_borealis._t
 
 A controller that gets a new IP address is found again by its device ID; nothing needs changing.
 
-Requires Home Assistant 2024.8 or later.
+[![Open your Home Assistant instance and start setting up Borealis.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=borealis)
 
 ## Notes
 
@@ -52,3 +63,5 @@ Requires Home Assistant 2024.8 or later.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Boreal Micro is not affiliated with or endorsed by Nanoleaf. Borealis is an independent aftermarket product; Nanoleaf product names are used only to describe compatibility.

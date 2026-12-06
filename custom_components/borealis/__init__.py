@@ -6,7 +6,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import BorealisApiClient, BorealisApiError, BorealisCannotConnectError
@@ -17,8 +17,10 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.LIGHT]
 
+type BorealisConfigEntry = ConfigEntry[BorealisCoordinator]
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+
+async def async_setup_entry(hass: HomeAssistant, entry: BorealisConfigEntry) -> bool:
     # Home Assistant's shared session: nothing to close, including when
     # setup stops early below.
     api = BorealisApiClient(entry.data[CONF_HOST], async_get_clientsession(hass), DEFAULT_PORT)
@@ -34,8 +36,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if device_id and entry.unique_id != device_id:
         hass.config_entries.async_update_entry(entry, unique_id=device_id)
 
+    key = entry.unique_id or entry.entry_id
+    _migrate_ids(hass, entry, key)
+
     device_info = {
-        "identifiers": {(DOMAIN, entry.entry_id)},
+        "identifiers": {(DOMAIN, key)},
         "name": diagnostics.get("name", "Borealis"),
         "manufacturer": "Boreal Micro",
         "model": diagnostics.get("model_name", "Borealis controller"),
@@ -44,10 +49,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "sw_version": diagnostics.get("firmware_version"),
     }
 
-    coordinator = BorealisCoordinator(hass, api, device_info)
+    coordinator = BorealisCoordinator(hass, entry, api, device_info)
+    coordinator.apply_name(device_info["name"])  # retitles entries named by IP address
     await coordinator.async_config_entry_first_refresh()
-
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {"coordinator": coordinator}
+    entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -63,9 +68,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         device = registry.async_get(event.data["device_id"])
         if device is None or device.name_by_user is None:
             return
-        if (DOMAIN, entry.entry_id) not in device.identifiers:
+        if not device.identifiers & coordinator.device_info["identifiers"]:
             return
-        hass.async_create_task(_push_name(device.id, device.name_by_user))
+        entry.async_create_task(hass, _push_name(device.id, device.name_by_user))
 
     async def _push_name(device_id: str, name: str) -> None:
         try:
@@ -74,15 +79,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             # Leave name_by_user in place so Home Assistant keeps showing it.
             _LOGGER.warning("Couldn't rename Borealis light to %r: %s", name, exc)
             return
-        coordinator.device_info["name"] = stored
+        coordinator.apply_name(stored)
         dr.async_get(hass).async_update_device(device_id, name=stored, name_by_user=None)
 
     entry.async_on_unload(hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _on_device_updated))
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unloaded:
-        hass.data[DOMAIN].pop(entry.entry_id)
-    return unloaded
+async def async_unload_entry(hass: HomeAssistant, entry: BorealisConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+@callback
+def _migrate_ids(hass: HomeAssistant, entry: ConfigEntry, key: str) -> None:
+    """Move the device and light set up by earlier versions, which were keyed
+    by the config entry ID, to the light's own ID. Keeps their names, areas
+    and entity IDs."""
+    if key == entry.entry_id:
+        return
+
+    dev_reg = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
+        if (DOMAIN, entry.entry_id) in device.identifiers:
+            dev_reg.async_update_device(device.id, new_identifiers={(DOMAIN, key)})
+
+    ent_reg = er.async_get(hass)
+    old_entity = ent_reg.async_get_entity_id(Platform.LIGHT, DOMAIN, f"{entry.entry_id}_light")
+    if old_entity is not None and ent_reg.async_get_entity_id(Platform.LIGHT, DOMAIN, key) is None:
+        ent_reg.async_update_entity(old_entity, new_unique_id=key)
